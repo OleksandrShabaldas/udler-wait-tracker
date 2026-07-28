@@ -1,0 +1,10 @@
+# Normalise line endings in the repository; check out native on each platform.
+* text=auto
+
+*.cs      text diff=csharp
+*.md      text
+*.json    text
+*.asmdef  text
+*.meta    text
+*.ps1     text eol=crlf
+*.sh      text eol=lf

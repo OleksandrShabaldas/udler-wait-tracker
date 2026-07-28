@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------------------
+# AI assistant / internal design docs — never published
+# ---------------------------------------------------------------------------
+CLAUDE.md
+CLAUDE.local.md
+claude.md
+AGENTS.md
+.claude/
+.cursor/
+.aider*
+.windsurfrules
+.github/copilot-instructions.md
+
+# Internal design / planning notes
+DESIGN.md
+DESIGN_*.md
+ARCHITECTURE.md
+SPEC.md
+SPECS.md
+PLAN.md
+PLANNING.md
+NOTES.md
+TODO.md
+SCRATCH.md
+docs/design/
+docs/internal/
+design/
+_design/
+_notes/
+_internal/
+
+# ---------------------------------------------------------------------------
+# Unity — generated when this folder is opened inside a project
+# ---------------------------------------------------------------------------
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+MemoryCaptures/
+Recordings/
+*.unitypackage.meta
+sysinfo.txt
+crashlytics-build.properties
+
+# ---------------------------------------------------------------------------
+# IDE / build tooling
+# ---------------------------------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# ---------------------------------------------------------------------------
+# Release artifacts produced by Tools/pack.ps1
+# ---------------------------------------------------------------------------
+dist/
+*.zip
+
+# ---------------------------------------------------------------------------
+# OS noise
+# ---------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
