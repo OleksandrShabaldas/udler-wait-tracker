@@ -51,5 +51,31 @@ namespace Udler.WaitTracker
             get { return EditorPrefs.GetFloat(P + "FlushInterval", 20.0f); }
             set { EditorPrefs.SetFloat(P + "FlushInterval", value); }
         }
+
+        // ------------------------------------------------------------------ updates
+        // See WaitTrackerUpdater. These are deliberately machine-wide too: one check per
+        // machine per interval, not one per project, so opening five projects doesn't mean
+        // five hits on the GitHub API.
+
+        /// <summary>Periodically ask GitHub whether a newer release exists.</summary>
+        public static bool AutoCheckUpdates
+        {
+            get { return EditorPrefs.GetBool(P + "AutoCheckUpdates", true); }
+            set { EditorPrefs.SetBool(P + "AutoCheckUpdates", value); }
+        }
+
+        /// <summary>When a newer release is found, fetch its files into the staging folder right away.</summary>
+        public static bool AutoDownloadUpdates
+        {
+            get { return EditorPrefs.GetBool(P + "AutoDownloadUpdates", true); }
+            set { EditorPrefs.SetBool(P + "AutoDownloadUpdates", value); }
+        }
+
+        /// <summary>Minimum hours between automatic update checks.</summary>
+        public static float UpdateCheckIntervalHours
+        {
+            get { return EditorPrefs.GetFloat(P + "UpdateInterval", 24.0f); }
+            set { EditorPrefs.SetFloat(P + "UpdateInterval", value); }
+        }
     }
 }

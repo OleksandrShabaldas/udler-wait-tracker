@@ -1,6 +1,6 @@
 {
   "name": "com.udler.waittracker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "Udler Wait Tracker",
   "description": "Tracks how much time the Unity Editor makes you wait — script compilation, domain reloads, and asset-import / other main-thread freezes — per project and summed across every project, plus the percentage of your active dev time spent waiting. Event-driven and allocation-free in the hot path.",
   "unity": "6000.0",

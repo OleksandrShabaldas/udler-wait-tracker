@@ -34,6 +34,7 @@ Mode, swap a slow importer — and watch the percentage actually go down.
 - [What it measures](#what-it-measures)
 - [The dashboard](#the-dashboard)
 - [Settings](#settings)
+- [Staying up to date](#staying-up-to-date)
 - [Where the data lives](#where-the-data-lives)
 - [CSV export](#csv-export)
 - [How it stays accurate](#how-it-stays-accurate)
@@ -62,7 +63,7 @@ https://github.com/OleksandrShabaldas/udler-wait-tracker.git
 To pin a specific version, append the tag:
 
 ```
-https://github.com/OleksandrShabaldas/udler-wait-tracker.git#v1.0.0
+https://github.com/OleksandrShabaldas/udler-wait-tracker.git#v1.1.0
 ```
 
 > Requires Git to be installed and on your `PATH` — Unity shells out to it.
@@ -175,8 +176,73 @@ persist across editor restarts.
 | **Idle cutoff (s)** | `90` | A gap longer than this means you went for coffee — it counts as neither wait nor dev time. |
 | **Save interval (s)** | `20` | How often stats flush to disk during normal work. A flush also happens before every domain reload, on focus loss, and on quit. |
 
+Update-related settings are documented under [Staying up to date](#staying-up-to-date).
+
 Two reset buttons — **Reset this project** and **Reset ALL projects** — both behind a confirmation
 dialog.
+
+---
+
+## Staying up to date
+
+The package checks for new releases itself. There is nothing to install and nothing to configure.
+
+### What happens, in order
+
+1. **Check** — roughly six seconds after a domain reload, and at most once every 24 h (configurable,
+   machine-wide, so five open projects still make one request), it asks
+   `api.github.com/repos/OleksandrShabaldas/udler-wait-tracker/releases/latest` for the newest tag
+   and compares it against the version you are running.
+2. **Download** — if a newer version exists, its files are fetched from the repository at that tag
+   into a **staging folder**, never straight over your install:
+
+   ```
+   %LOCALAPPDATA%\Udler\WaitTracker\updates\<version>\
+   ```
+
+   A half-finished download therefore cannot leave the package broken; the staged copy is only
+   marked usable once every file has landed.
+3. **Notify** — a green banner appears at the top of the Wait Tracker window (and a badge in its
+   toolbar, so a scrolled-down window still shows it), together with a single console message. The
+   banner has the release notes inline.
+4. **Install** — one click. Every file about to be replaced is copied to
+   `…\updates\backup-<version>-<timestamp>\` first, then the new files are written and Unity
+   recompiles.
+
+Installing is deliberately **not** automatic: it rewrites the very assembly that is running and
+forces a domain reload, which is not something a tool should do to you mid-thought.
+
+### Per install method
+
+| Install method | What the updater does |
+|---|---|
+| Embedded package (`Packages/…`) | Installs in place, then `Client.Resolve()` + `AssetDatabase.Refresh()`. |
+| Local package (`file:` path) | Same as embedded. |
+| Git URL / registry | These live in Unity's read-only package cache, so the files are never touched. The banner offers **Update via Package Manager**, which re-adds the package pinned to the new tag. |
+| Drop-in under `Assets/` | Installs in place, but only files under `Editor/` — nothing else is written into your `Assets` tree. |
+
+### Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| **Check for updates automatically** | `on` | Turn off and nothing ever leaves your machine. |
+| **Download updates automatically** | `on` | Off means the banner offers a **Download** button instead of fetching immediately. |
+| **Check every (hours)** | `24` | Minimum interval between automatic checks (1–168 h). |
+
+Also available: a **Check now** button next to those settings, and
+**`Window ▸ Udler ▸ Check for Wait Tracker Updates`**. **Skip** on the banner silences a particular
+version until a newer one appears.
+
+### What is sent
+
+Nothing. The check is an unauthenticated `GET` to the public GitHub API — no identifiers, no
+telemetry, no stats. The only thing GitHub learns is that some machine asked for the latest release
+number, which is exactly what happens when you open the releases page in a browser.
+
+Checks are skipped entirely in batch mode, so CI builds never make network calls.
+
+If GitHub rate-limits the request (60/hour per IP, unauthenticated) the updater says so and backs
+off — it does not retry in a loop.
 
 ---
 
@@ -340,7 +406,9 @@ Once you have a number, the usual suspects, roughly in order of payoff:
 ## FAQ
 
 **Does this send anything anywhere?**
-No. Everything is a local JSON file on your machine.
+No stats, ever — they are a local JSON file on your machine. The one network call it makes is the
+update check: an unauthenticated `GET` for the latest release number, described in full under
+[Staying up to date](#staying-up-to-date). Turn it off and the package never touches the network.
 
 **Does it slow the editor down?**
 See [Performance](#performance) — the per-frame cost is a few arithmetic operations on cached fields.
@@ -381,6 +449,15 @@ console does not flood.
 Its `ProjectSettings/UdlerWaitTracker.projectid` changed — typically because it was deleted, or
 because the folder was copied rather than moved. Reset that project to clean it up.
 
+**The update banner says a version is ready, but Install is greyed out or missing.**
+The copy is a git/registry install, which Package Manager owns — use **Update via Package Manager**
+on the banner instead. If the install location could not be identified at all, the banner tells you
+where the staged files are so you can copy them over by hand.
+
+**An install went wrong.**
+Every replaced file is copied to `%LOCALAPPDATA%\Udler\WaitTracker\updates\backup-<version>-<time>\`
+before anything is written. Copy that folder back over the package to return to where you were.
+
 **Wait time looks inflated after my machine slept.**
 It should not be — spans above the sanity cap are discarded and gaps above the idle cutoff ignored.
 If you can reproduce inflation, please
@@ -395,7 +472,8 @@ If you can reproduce inflation, please
 
 Then, optionally:
 
-- Delete the data folder (`%LOCALAPPDATA%\Udler\WaitTracker\` or platform equivalent).
+- Delete the data folder (`%LOCALAPPDATA%\Udler\WaitTracker\` or platform equivalent). That also
+  clears the `updates\` staging and backup folders the updater keeps there.
 - Delete `ProjectSettings/UdlerWaitTracker.projectid` from any project.
 - Settings remain in `EditorPrefs` under the `Udler.WaitTracker.` prefix if you want to purge them
   by hand.
@@ -411,6 +489,10 @@ this package is built on:
    LINQ, no `EditorPrefs` reads per frame.
 2. **Any state that must survive a domain reload goes through `SessionState`**, and every event
    subscription is preceded by an unsubscription.
+
+When cutting a release, `package.json`'s `version` and `WaitTrackerUpdater.Version` must match —
+the updater compares that constant against the newest GitHub tag, so drift means users are told the
+wrong thing. `Tools/pack.ps1` refuses to build the zip if the two disagree.
 
 ---
 

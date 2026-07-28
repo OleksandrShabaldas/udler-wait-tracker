@@ -22,11 +22,13 @@ namespace Udler.WaitTracker
 
         Vector2 _scroll;
         bool _showSettings;
+        bool _showReleaseNotes;
 
         static readonly Color CompileColor = new Color(0.36f, 0.68f, 0.98f);
         static readonly Color ReloadColor  = new Color(0.98f, 0.66f, 0.30f);
         static readonly Color OtherColor   = new Color(0.72f, 0.52f, 0.96f);
         static readonly Color TrackColor   = new Color(0f, 0f, 0f, 0.25f);
+        static readonly Color UpdateColor  = new Color(0.42f, 0.82f, 0.55f);
 
         void OnEnable()
         {
@@ -49,6 +51,7 @@ namespace Udler.WaitTracker
 
             var all = GetAllRecordsLive(out ProjectRecord current);
 
+            DrawUpdateBanner();
             DrawCurrentProject(current);
             GUILayout.Space(8);
             DrawDailyBreakdown(current);
@@ -77,6 +80,17 @@ namespace Udler.WaitTracker
             if (GUILayout.Button("Data folder", EditorStyles.toolbarButton, GUILayout.Width(84)))
                 EditorUtility.RevealInFinder(WaitTrackerStore.GlobalFile);
             GUILayout.FlexibleSpace();
+            if (WaitTrackerUpdater.HasPendingUpdate)
+            {
+                // Mirrors the banner, so a scrolled-down window still surfaces the update.
+                var prev = GUI.color;
+                GUI.color = UpdateColor;
+                if (GUILayout.Button(new GUIContent("Update " + WaitTrackerUpdater.LatestVersion,
+                        "A newer version is available — scroll to the top for details."),
+                        EditorStyles.toolbarButton, GUILayout.Width(96)))
+                    _scroll.y = 0f;
+                GUI.color = prev;
+            }
             if (!WaitTrackerSettings.Enabled)
             {
                 var prev = GUI.color;
@@ -86,6 +100,93 @@ namespace Udler.WaitTracker
             }
             _showSettings = GUILayout.Toggle(_showSettings, "Settings", EditorStyles.toolbarButton, GUILayout.Width(64));
             EditorGUILayout.EndHorizontal();
+        }
+
+        void DrawUpdateBanner()
+        {
+            if (!WaitTrackerUpdater.HasPendingUpdate) return;
+
+            var state = WaitTrackerUpdater.State;
+            string latest = WaitTrackerUpdater.LatestVersion;
+
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+
+            EditorGUILayout.BeginHorizontal();
+            Rect dot = GUILayoutUtility.GetRect(8, 8, GUILayout.Width(8));
+            dot.y += 5;
+            EditorGUI.DrawRect(dot, UpdateColor);
+            GUILayout.Label("Update available — " + latest +
+                            "  (you have " + WaitTrackerUpdater.Version + ")", EditorStyles.boldLabel);
+            EditorGUILayout.EndHorizontal();
+
+            if (state == WaitTrackerUpdater.UpdateState.Downloading)
+            {
+                Rect bar = GUILayoutUtility.GetRect(10, 16, GUILayout.ExpandWidth(true));
+                EditorGUI.ProgressBar(bar, WaitTrackerUpdater.Progress,
+                                      "Downloading… " + Mathf.RoundToInt(WaitTrackerUpdater.Progress * 100f) + "%");
+                EditorGUILayout.EndVertical();
+                return;
+            }
+
+            bool ready = state == WaitTrackerUpdater.UpdateState.ReadyToInstall;
+
+            EditorGUILayout.BeginHorizontal();
+            if (WaitTrackerUpdater.IsPackageManagerInstall)
+            {
+                // Package Manager owns the files; asking it to re-resolve is the only safe route.
+                if (GUILayout.Button(new GUIContent("Update via Package Manager",
+                        "Re-installs " + WaitTrackerUpdater.GitUrl + "#v" + latest + " through the Package Manager.")))
+                    WaitTrackerUpdater.UpdateViaPackageManager();
+            }
+            else if (ready)
+            {
+                if (GUILayout.Button(new GUIContent("Install " + latest,
+                        "Replaces the files in " + WaitTrackerUpdater.InstallRoot +
+                        ". The originals are backed up first, then Unity recompiles.")))
+                    ConfirmInstall(latest);
+            }
+            else
+            {
+                if (GUILayout.Button(new GUIContent("Download " + latest,
+                        "Fetches the new version into a staging folder. Nothing is overwritten yet.")))
+                    WaitTrackerUpdater.DownloadNow();
+            }
+
+            if (GUILayout.Button("Release notes", GUILayout.Width(100)))
+                Application.OpenURL(WaitTrackerUpdater.ReleaseUrl);
+            if (GUILayout.Button(new GUIContent("Skip", "Stop offering this version until a newer one appears."),
+                                 GUILayout.Width(48)))
+                WaitTrackerUpdater.SkipVersion();
+            EditorGUILayout.EndHorizontal();
+
+            if (ready && !WaitTrackerUpdater.CanSelfInstall && !WaitTrackerUpdater.IsPackageManagerInstall)
+                EditorGUILayout.HelpBox("Downloaded, but this install location couldn't be identified — " +
+                                        "copy the files from " + WaitTrackerUpdater.StagedPath + " by hand.",
+                                        MessageType.Warning);
+
+            string notes = WaitTrackerUpdater.ReleaseNotes;
+            if (!string.IsNullOrEmpty(notes))
+            {
+                _showReleaseNotes = EditorGUILayout.Foldout(_showReleaseNotes, "What's new in " + latest, true);
+                if (_showReleaseNotes)
+                    EditorGUILayout.SelectableLabel(notes, EditorStyles.wordWrappedMiniLabel,
+                                                    GUILayout.Height(140));
+            }
+
+            EditorGUILayout.EndVertical();
+        }
+
+        static void ConfirmInstall(string latest)
+        {
+            if (!EditorUtility.DisplayDialog("Install Wait Tracker " + latest,
+                    "This replaces the package files in:\n\n" + WaitTrackerUpdater.InstallRoot +
+                    "\n\nThe files being replaced are backed up next to your stats file first. " +
+                    "Unity will recompile immediately afterwards.",
+                    "Install", "Cancel"))
+                return;
+
+            if (!WaitTrackerUpdater.InstallNow())
+                EditorUtility.DisplayDialog("Install failed", WaitTrackerUpdater.LastError ?? "Unknown error.", "OK");
         }
 
         void DrawCurrentProject(ProjectRecord r)
@@ -297,6 +398,9 @@ namespace Udler.WaitTracker
                 new GUIContent("Save interval (s)", "How often stats are written to disk during normal work."),
                 WaitTrackerSettings.FlushIntervalSeconds, 5f, 120f);
 
+            GUILayout.Space(8);
+            DrawUpdateSettings();
+
             GUILayout.Space(6);
             EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("Reset this project…"))
@@ -317,9 +421,69 @@ namespace Udler.WaitTracker
             EditorGUILayout.EndVertical();
         }
 
+        void DrawUpdateSettings()
+        {
+            EditorGUILayout.LabelField("Updates", EditorStyles.miniBoldLabel);
+
+            WaitTrackerSettings.AutoCheckUpdates = EditorGUILayout.ToggleLeft(
+                new GUIContent("Check for updates automatically",
+                    "Asks the GitHub releases API whether a newer version exists. Nothing else is sent, and the check is skipped in batch mode."),
+                WaitTrackerSettings.AutoCheckUpdates);
+
+            using (new EditorGUI.DisabledScope(!WaitTrackerSettings.AutoCheckUpdates))
+            {
+                WaitTrackerSettings.AutoDownloadUpdates = EditorGUILayout.ToggleLeft(
+                    new GUIContent("Download updates automatically",
+                        "Fetches a newer version into a staging folder as soon as it is found. Installing it is still a separate click."),
+                    WaitTrackerSettings.AutoDownloadUpdates);
+
+                WaitTrackerSettings.UpdateCheckIntervalHours = EditorGUILayout.Slider(
+                    new GUIContent("Check every (hours)", "Minimum time between automatic checks, shared by every project on this machine."),
+                    WaitTrackerSettings.UpdateCheckIntervalHours, 1f, 168f);
+            }
+
+            EditorGUILayout.BeginHorizontal();
+            using (new EditorGUI.DisabledScope(WaitTrackerUpdater.Busy))
+            {
+                if (GUILayout.Button(WaitTrackerUpdater.Busy ? "Checking…" : "Check now", GUILayout.Width(90)))
+                    WaitTrackerUpdater.CheckNow(true);
+            }
+            if (GUILayout.Button("Releases", GUILayout.Width(72)))
+                Application.OpenURL(WaitTrackerUpdater.RepoUrl + "/releases");
+            GUILayout.Label(UpdateStatusLine(), EditorStyles.miniLabel);
+            EditorGUILayout.EndHorizontal();
+
+            if (WaitTrackerUpdater.State == WaitTrackerUpdater.UpdateState.Failed &&
+                !string.IsNullOrEmpty(WaitTrackerUpdater.LastError))
+                EditorGUILayout.HelpBox(WaitTrackerUpdater.LastError, MessageType.Warning);
+        }
+
+        static string UpdateStatusLine()
+        {
+            switch (WaitTrackerUpdater.State)
+            {
+                case WaitTrackerUpdater.UpdateState.Checking:       return "Checking…";
+                case WaitTrackerUpdater.UpdateState.Downloading:    return "Downloading…";
+                case WaitTrackerUpdater.UpdateState.ReadyToInstall: return WaitTrackerUpdater.LatestVersion + " ready to install";
+                case WaitTrackerUpdater.UpdateState.Available:      return WaitTrackerUpdater.LatestVersion + " available";
+                case WaitTrackerUpdater.UpdateState.Failed:         return "Last check failed";
+            }
+            var last = WaitTrackerUpdater.LastCheckUtc;
+            return last == DateTime.MinValue
+                ? "Never checked"
+                : "Last checked " + last.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+        }
+
         void DrawFooter()
         {
             EditorGUILayout.LabelField("Data file: " + WaitTrackerStore.GlobalFile, EditorStyles.miniLabel);
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField("Udler Wait Tracker " + WaitTrackerUpdater.Version +
+                                       "  ·  " + WaitTrackerUpdater.DescribeInstall(), EditorStyles.miniLabel);
+            if (GUILayout.Button(new GUIContent("GitHub", WaitTrackerUpdater.RepoUrl),
+                                 EditorStyles.miniLabel, GUILayout.Width(48)))
+                Application.OpenURL(WaitTrackerUpdater.RepoUrl);
+            EditorGUILayout.EndHorizontal();
         }
 
         // ------------------------------------------------------------ UI helpers
