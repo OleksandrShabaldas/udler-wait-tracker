@@ -386,11 +386,14 @@ namespace Udler.WaitTracker
         // version so the numbers tick up between disk flushes.
         List<ProjectRecord> GetAllRecordsLive(out ProjectRecord current)
         {
-            current = WaitTrackerStore.Current;
+            // Bound to a local first: C# forbids capturing an 'out' parameter in a lambda.
+            var cur = WaitTrackerStore.Current;
+            current = cur;
+
             var list = new List<ProjectRecord>(WaitTrackerStore.Data.projects);
-            int idx = list.FindIndex(p => p.projectId == current.projectId);
-            if (idx >= 0) list[idx] = current;
-            else          list.Add(current);
+            int idx = list.FindIndex(p => p.projectId == cur.projectId);
+            if (idx >= 0) list[idx] = cur;
+            else          list.Add(cur);
             return list;
         }
     }
